@@ -9,7 +9,8 @@ window.EY = window.EY || {};
   const H = EY.HOME, W = EY.WORDS;
   const WALL_H = 1.0, WALL_T = 0.12, RAIL_H = 0.45;
   const WALK_MIN = 1.2, WALK_TIME = 4;           // view.js와 같음
-  const COLOR = { A: 0xf59e0b, B: 0x14b8a6, anon: 0x94a3b8 };
+  // 색은 이름(label)이 아니라 신원으로 고름 → 화면 이름을 바꿔도(예: A → 효창) 색은 그대로
+  const COLOR = { MEMBER_A: 0xf59e0b, MEMBER_B: 0x14b8a6, anon: 0x94a3b8 };
   const OPACITY = { SEEN: 1, HELD: 0.82, IN_TRANSIT: 0.42, LAST_KNOWN: 0.22 };
   const LIGHT_I = { BRIGHT: 1.5, DIM: 0.6, DARK: 0.0 };
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -87,11 +88,14 @@ window.EY = window.EY || {};
       this.clock3 = 0;
       this.lastT = null;
       window.addEventListener("resize", () => this.resize());
+      // 캔버스가 창 전체가 아닐 때(발표 페이지 레이아웃 전환)도 크기를 맞춤
+      if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(canvas);
       this.resize();
     }
 
     resize() {
       const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+      if (!w || !h) return;
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
@@ -126,7 +130,8 @@ window.EY = window.EY || {};
         wood: this.mat(0xc7a57c), hall: this.mat(0xb9ad9c), tile: this.mat(0x9fb0bd),
         dim: this.mat(0x6f747c), out: this.mat(0x4b5563),
       };
-      FLOORS.forEach((f) => this.shape(f.pts, 0, F[f.mat]));
+      // 화면에서 뺀 방(EY.HOME.rooms에 없는 방)은 배경처럼 어둡게
+      FLOORS.forEach((f) => this.shape(f.pts, 0, F[f.room && !H.rooms[f.room] ? "dim" : f.mat]));
 
       // 재실 표시 (바닥 위 파란빛) · STALE 안개
       this.occ = {}; this.fog = {}; this.roomLights = {};
@@ -203,7 +208,7 @@ window.EY = window.EY || {};
       this.box(11.2, 8.2, 13.2, 10.2, 0, 0.45, this.mat(0x9a9ea6));
 
       // 조명
-      Object.entries(ROOM_LAMPS).forEach(([room, [x, z]]) => {
+      Object.entries(ROOM_LAMPS).filter(([room]) => H.rooms[room]).forEach(([room, [x, z]]) => {
         const l = new THREE.PointLight(0xffd6a0, 0, 7.5, 1.6);
         l.position.set(x, 2.4, z);
         this.scene.add(l);
@@ -268,17 +273,18 @@ window.EY = window.EY || {};
       this.bulb.position.set(lp[0], 1.78, lp[1]);
       S.add(cord, shade, this.bulb);
 
-      // 방1 커튼 (창문 양쪽에서 가운데로)
-      const cm = this.mat(0xc7b9e8, { roughness: 0.95 });
-      this.curtains = [1, -1].map((dir) => {
-        const g = new THREE.BoxGeometry(0.04, 0.78, 0.45);
-        g.translate(0, 0, dir * 0.225);
-        const m = new THREE.Mesh(g, cm);
-        m.position.set(13.2, 0.62, dir > 0 ? 1.85 : 2.75);
-        m.castShadow = true;
-        S.add(m);
-        return m;
-      });
+      // 방1 커튼: 창문(동쪽 벽) 위에서 아래로 내려오는 롤 블라인드 (실제 방1과 같은 모양)
+      const cm = this.mat(0xb7a2f7, { roughness: 0.9, emissive: 0x4c3a99, emissiveIntensity: 0.45 });
+      const bg = new THREE.BoxGeometry(0.09, 0.86, 0.98);
+      bg.translate(0, -0.43, 0);                     // 위쪽 끝을 기준으로 늘였다 줄임
+      this.blind = new THREE.Mesh(bg, cm);
+      this.blind.position.set(13.2, 1.02, 2.3);
+      this.blind.scale.y = 0.04;
+      this.blind.castShadow = true;
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.02, 16), this.mat(0x8b80a8, { roughness: 0.6 }));
+      roller.rotation.x = Math.PI / 2;
+      roller.position.set(13.22, 1.04, 2.3);
+      S.add(this.blind, roller);
 
       // 청소기 + 도크
       this.box(6.24, 3.55, 6.6, 4.13, 0, 0.14, this.mat(0x334155));
@@ -307,8 +313,7 @@ window.EY = window.EY || {};
 
     // ---------- 사람 ----------
     makeAvatar(pid) {
-      const lab = W.who(pid);
-      const color = COLOR[lab] || COLOR.anon;
+      const color = COLOR[pid] || COLOR.anon;
       const root = new THREE.Group(), pose = new THREE.Group();
       const m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, transparent: true });
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.75, 6, 16), m);
@@ -348,6 +353,16 @@ window.EY = window.EY || {};
 
     updatePeople(snap, dt, jump, rdt) {
       const seen = new Set(), now = snap ? snap.timestamp : null;
+      // 이번 스냅샷에서 사라지는 아바타 (예: 얼굴 확인으로 '?' 기록이 '효창'으로 바뀜) — 같은 방에 새로 보이는 사람이 그 자리를 이어받음
+      const ids = new Set((snap ? snap.people : []).map((p) => p.person_id));
+      const leaving = [...this.people.entries()].filter(([pid]) => !ids.has(pid)).map(([, d]) => d);
+      const takeOver = (a, room) => {
+        const d = leaving.find((x) => !x.taken && x.room === room && (x.presence === "SEEN" || x.presence === "HELD"));
+        if (!d || jump) return false;
+        d.taken = true;
+        a.pos = d.pos.slice(); a.route = []; a.lie = d.lie; a.sit = d.sit; a.lying = d.lying; a.sitting = d.sitting;
+        return true;
+      };
       (snap ? snap.people : []).forEach((p, i) => {
         seen.add(p.person_id);
         let a = this.people.get(p.person_id);
@@ -357,13 +372,14 @@ window.EY = window.EY || {};
           a = this.makeAvatar(p.person_id);
           this.people.set(p.person_id, a);
           const entry = H.nav.nodes[H.nav.entry[p.room_id]];
-          a.pos = jump || !entry ? target.slice() : entry.slice();
+          if (!(p.presence === "SEEN" && takeOver(a, p.room_id))) a.pos = jump || !entry ? target.slice() : entry.slice();
           this.go(a, [target]);
         }
         const moved = a.room !== p.room_id;
         if (p.presence === "IN_TRANSIT" && a.presence !== "IN_TRANSIT") this.go(a, EY.navPath(p.room_id, "hall"));
         else if (p.presence !== "IN_TRANSIT" && !fresh) {
-          if (moved || a.presence === "IN_TRANSIT") {
+          if ((moved || a.presence === "IN_TRANSIT" || a.presence === "LAST_KNOWN") && p.presence === "SEEN" && takeOver(a, p.room_id)) this.go(a, [target]);
+          else if (moved || a.presence === "IN_TRANSIT") {
             const from = EY.roomOf(a.pos) || "hall";
             this.go(a, [...(from === p.room_id ? [] : EY.navPath(from, p.room_id)), target]);
           } else if (!a.target || a.target[0] !== target[0] || a.target[1] !== target[1]) this.go(a, [target]);
@@ -379,8 +395,11 @@ window.EY = window.EY || {};
         // 카메라 없이 추적으로 이어지는 중이면 '보임'이 아니라 '감지 중' (t4: 불 꺼진 방)
         const pres = p.presence === "SEEN" && p.identity_source === "TRACK_CARRIED" ? "감지 중"
           : { SEEN: "보임", HELD: "레이더로만 확인", IN_TRANSIT: "이동 중", LAST_KNOWN: "위치 모름" }[p.presence];
+        // 이름표 둘째 줄: 기본은 "자세 · 활동 · 경과 시간 · 회차". subText(p, now)를 주면 그걸 씀 (빈 글자면 줄 없음)
+        const sub = this.subText ? this.subText(p, now)
+          : W.doing(p, now) + (p.activity.rest_episode && p.activity.state === "RESTING" ? ` · ${p.activity.rest_episode}회차` : "");
         a.html = `<b>${esc(W.who(p.person_id))}${esc(cand)}</b><span class="pp p-${p.presence}">${esc(pres)}</span>${src ? `<span class="src">${esc(src)}</span>` : ""}` +
-          `<div class="sub">${esc(W.doing(p, now))}${p.activity.rest_episode && p.activity.state === "RESTING" ? ` · ${p.activity.rest_episode}회차` : ""}</div>`;
+          (sub ? `<div class="sub">${esc(sub)}</div>` : "");
       });
       this.people.forEach((a, pid) => {
         if (!seen.has(pid)) { this.scene.remove(a.root); a.el.remove(); this.people.delete(pid); }
@@ -449,11 +468,13 @@ window.EY = window.EY || {};
         const fog = this.fog[room];
         fog.k = lerp(fog.k, stale ? 0.55 : 0, k);
         fog.mesh.material.opacity = fog.k; fog.mesh.visible = fog.k > 0.01;
-        fog.dk = lerp(fog.dk, r && r.light.state === "DARK" ? 0.5 : 0, k);
+        // 불이 꺼지고 켜지는 속도: lightRate (기본 3 → 약 0.5초, 발표 페이지는 더 천천히)
+        const kl = jump ? 1 : Math.min(1, rdt * (this.lightRate || 3));
+        fog.dk = lerp(fog.dk, r && r.light.state === "DARK" ? 0.5 : 0, kl);
         fog.shade.material.opacity = fog.dk; fog.shade.visible = fog.dk > 0.01;
         const L = this.roomLights[room];
         if (r && LIGHT_I[r.light.state] !== undefined) L.target = LIGHT_I[r.light.state];
-        if (L.target !== undefined) { L.k = lerp(L.k, L.target, k); L.light.intensity = L.k; }
+        if (L.target !== undefined) { L.k = lerp(L.k, L.target, kl); L.light.intensity = L.k; }
         const status = offline[room] ? "OFF" : (r ? r.source.status : "NO_DATA");
         this.nodes[room].led.material.color.setHex({ FRESH: 0x22c55e, STALE: 0xf59e0b, OFF: 0xef4444 }[status] || 0x64748b);
         this.nodes[room].led.scale.setScalar(status === "FRESH" ? 1 + 0.25 * Math.sin(this.clock3 * 4) : 1);
@@ -534,7 +555,9 @@ window.EY = window.EY || {};
       if (c) {
         let closed = c.position === "CLOSED" ? 1 : 0;
         if (c.position === "MOVING") closed = c.moving_to === "CLOSED" ? c.progress : 1 - c.progress;
-        this.curtains.forEach((m) => { m.scale.z = lerp(m.scale.z, 0.18 + 0.82 * closed, k); });
+        this.blind.scale.y = lerp(this.blind.scale.y, Math.max(0.04, closed), jump ? 1 : Math.min(1, rdt * 6));
+        const word = c.position === "MOVING" ? (c.moving_to === "CLOSED" ? "내려가는 중 ▼" : "올라가는 중 ▲") : c.position === "CLOSED" ? "닫힘" : "열림";
+        this.tag("curtain", V(13.15, 1.3, 2.3), `${H.devices.curtain_room1.name} · ${word}`, c.position === "MOVING" ? "on" : "");
       }
 
       this.renderBubbles(bubbles);
@@ -575,7 +598,11 @@ window.EY = window.EY || {};
       if (status === "STALE" || status === "OFF") sub = `Node 끊김 · 상태 모름`;
       this.setText(el, `<b>${esc(def.name)}</b><span>${esc(sub)}</span>`);
       if (!this._others) {
-        this._others = OTHER_LABELS.map(([n, x, z]) => {
+        const hidden = FLOORS.filter((f) => f.room && !H.rooms[f.room]).map((f) => {
+          const xs = f.pts.map((p) => p[0]), zs = f.pts.map((p) => p[1]);
+          return [f.room === "room2" ? "방2" : f.room, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+        });
+        this._others = [...OTHER_LABELS, ...hidden].map(([n, x, z]) => {
           const e = this.label("other:" + n, "olabel"); e._at = V(x, 0.05, z); this.setText(e, esc(n)); return e;
         });
       }

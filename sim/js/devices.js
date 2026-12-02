@@ -64,7 +64,7 @@ window.EY = window.EY || {};
 
   // ----- 커튼: MOVING을 거쳐 약 6초 -----
   class Curtain extends Device {
-    constructor(sim, id) { super(sim, id); this.pos = "OPEN"; this.moving = null; this.progress = 0; }
+    constructor(sim, id) { super(sim, id); this.pos = "OPEN"; this.moving = null; this.progress = 0; this.seconds = 6; }
     state() { return { position: this.moving ? "MOVING" : this.pos, moving_to: this.moving, progress: +this.progress.toFixed(2) }; }
     check(c) { return ["OPEN", "CLOSE"].includes(c.action) ? null : "UNKNOWN_ACTION"; }
     start(c) {
@@ -74,7 +74,7 @@ window.EY = window.EY || {};
     }
     tick(dt) {
       if (!this.moving) return;
-      this.progress = Math.min(1, this.progress + dt / 6);
+      this.progress = Math.min(1, this.progress + dt / this.seconds);
       if (this.progress >= 1) { this.pos = this.moving; this.moving = null; this.finish(); }
     }
   }
@@ -140,7 +140,7 @@ window.EY = window.EY || {};
       this.status = "CLEANING"; this.room = "room2"; this.battery = 45;
       this.pos = [3.0, 2.6]; this.route = []; this.cleanLeft = 5; this.speed = 0.35;
       this.lastPub = -1;
-      this.zz = EY.zigzag("room2"); this.zzi = 0;
+      this.zz = H.rooms.room2 ? EY.zigzag("room2") : []; this.zzi = 0;   // 방2가 없는 화면이면 createDevices의 init으로 도크에서 시작
       this.route = [this.pos, ...this.zz];
     }
     state() {
@@ -171,6 +171,11 @@ window.EY = window.EY || {};
       } else {
         this.goHome();
       }
+    }
+    // 도크에 있는 상태로 시작 (발표용 페이지)
+    docked(battery) {
+      this.status = "DOCKED"; this.room = null; this.battery = battery;
+      this.pos = H.devices.vacuum.dock.slice(); this.route = [this.pos]; this.zz = []; this.zzi = 0;
     }
     goHome() {
       const from = EY.roomOf(this.pos) || "hall";
@@ -240,8 +245,9 @@ window.EY = window.EY || {};
     }
     tick(dt) {
       const d = this.sim.devices;
+      Object.keys(this.rooms).filter((k) => !H.rooms[k]).forEach((k) => delete this.rooms[k]);   // 화면에서 뺀 방(예: 발표용 페이지의 방2)
       Object.entries(this.rooms).forEach(([room, r]) => {
-        const ac = Object.values(d).find((x) => x instanceof AC && x.def.room === room);
+        const ac =Object.values(d).find((x) => x instanceof AC && x.def.room === room);
         if (ac && ac.power === "ON") r.temperature_c += Math.sign(ac.target_c - r.temperature_c) * Math.min(Math.abs(ac.target_c - r.temperature_c), 0.06 * dt);
         else r.temperature_c += (this.outside - r.temperature_c) * 0.004 * dt;
         r.dirt_level = Math.min(1, r.dirt_level + 0.0008 * dt);
@@ -261,7 +267,9 @@ window.EY = window.EY || {};
     }
   }
 
-  EY.createDevices = (sim) => {
+  // init (선택): { vacuumDocked: 배터리%, curtainSeconds: 초 } — 발표용 페이지에서 시작 상태를 바꿀 때
+  EY.createDevices = (sim, init) => {
+    init = init || {};
     const d = {
       vacuum: new Vacuum(sim, "vacuum"),
       washer: new Washer(sim, "washer"),
@@ -270,6 +278,8 @@ window.EY = window.EY || {};
       light_room1: new Light(sim, "light_room1"),
       curtain_room1: new Curtain(sim, "curtain_room1"),
     };
+    if (init.vacuumDocked !== undefined) d.vacuum.docked(init.vacuumDocked);
+    if (init.curtainSeconds) d.curtain_room1.seconds = init.curtainSeconds;
     sim.devices = d;
     const env = new Env(sim);
     sim.env = env;

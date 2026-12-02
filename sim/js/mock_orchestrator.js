@@ -16,11 +16,25 @@ window.EY = window.EY || {};
   const LISTEN = 8;
   const HERE = ["SEEN", "HELD"];   // 지금 이 방에 있다고 보는 presence
 
+  // opts (발표용 영상 동기 페이지에서만 씀. 없으면 예전처럼 즉시 처리):
+  //   delays.question         RESTING을 본 뒤 질문을 말하기까지 (중앙 처리 시간)
+  //   delays.reply_to_action  "응"을 받은 뒤 조명·커튼 명령까지
+  //   delays.voice_ack        음성 명령을 받은 뒤 확인 멘트까지. 있으면 "멘트를 다 말한 뒤 조명 켜기" 순서로 바뀜
+  //   delays.ack_to_action    확인 멘트가 끝난 뒤 조명 명령까지
+  //   say.question(label), say.ack(label)   스피커 문구
+  //   curtainWithLight        불 켜기 명령이면 커튼도 엶
   EY.MockOrchestrator = class {
-    constructor(clock, bus) {
+    constructor(clock, bus, opts) {
       this.clock = clock; this.bus = bus;
+      this.opts = opts || {};
+      this.delays = this.opts.delays || {};
+      this.say = Object.assign({
+        question: (who) => `${who}님, 주무실 거면 '네'라고 말씀해 주세요`,
+        ack: () => "네, 불을 켤게요",
+      }, this.opts.say);
       this.snap = null;
       this.pending = {};        // device → Set(command_id) 진행 중 명령 (에어컨은 여러 개 동시에 가능)
+      this.pendingAction = {};  // command_id → action
       this.cooldown = {};       // device → 이 시각 전엔 다시 판단 안 함 (거절 반복 방지)
       this.decisions = [];      // 화면용 판단 기록
       this.cause = null;        // 스냅샷 변화가 아닌 원인(음성 대답·명령) — 화면용
@@ -56,6 +70,7 @@ window.EY = window.EY || {};
       const cmd = { schema_version: "0.1", command_id: EY.uuid(), device_id: device, action, params: params || {}, issued_by: "mock_orchestrator",
         based_on_revision: this.snap ? this.snap.revision : null, timestamp: this.clock.iso() };
       (this.pending[device] = this.pending[device] || new Set()).add(cmd.command_id);
+      this.pendingAction[cmd.command_id] = action;
       this.bus.publish(EY.T.devCommand(device), cmd);
       this.log(H.devices[device].name, actText, why, cmd, agent);
     }
@@ -86,13 +101,36 @@ window.EY = window.EY || {};
       // 결과가 다음 스냅샷에 반영될 시간을 조금 줌. 거절이면 같은 판단을 10초 동안 반복하지 않음
       this.cooldown[r.device_id] = this.clock.t + (r.status === "REJECTED" ? 10 : 0.5);
     }
-    ready(device) { return !this.pending[device] && !(this.cooldown[device] > this.clock.t); }
+    ready(device) {
+      const hold = this.opts.holdUntil && this.opts.holdUntil[device];   // 발표용: 이 시각 전엔 그 기기를 건드리지 않음
+      return !this.pending[device] && !(this.cooldown[device] > this.clock.t) && !(hold > this.clock.t);
+    }
+    // 진행 중인 명령이 있어도 보낼 수 있는 명령 (예: 청소 중 → 도크 복귀). 같은 명령이 이미 진행 중이면 안 보냄
+    canInterrupt(device, action) {
+      const set = this.pending[device];
+      return !(set && [...set].some((id) => this.pendingAction[id] === action)) && !(this.cooldown[device] > this.clock.t);
+    }
+    // dt초 뒤에 실행 (0이면 바로). 나중에 실행할 때도 같은 원인(cause)으로 기록
+    later(dt, fn) {
+      if (!(dt > 0)) { fn(); return; }
+      const cause = this.cause;
+      this.clock.after(dt, () => {
+        const prev = this.cause; this.cause = cause;
+        try { fn(); } finally { this.cause = prev; this.publishTrace(); }
+      });
+    }
 
     // ---------- 공통 상황 ----------
     roomInfo(id) {
       const r = this.room(id);
       const people = this.snap.people.filter((p) => p.room_id === id && HERE.includes(p.presence));
       return { r, people, fresh: r.source.status === "FRESH", occ: r.occupancy.state };
+    }
+    // 그 방에서 말한 사람 (아는 가족 한 명이면 그 이름, 아니면 "")
+    speakerIn(room) {
+      if (!this.snap) return "";
+      const known = this.snap.people.filter((p) => p.room_id === room && HERE.includes(p.presence) && H.preferences[p.identity]);
+      return known.length === 1 ? label(known[0].identity) : "";
     }
     // 사람이 있거나 모르는 방 = 청소기·소음 금지
     banned() {
@@ -134,7 +172,7 @@ window.EY = window.EY || {};
       };
       if ((v.status === "TO_ROOM" || v.status === "CLEANING") && banned.includes(v.room)) {
         ag.clean.rec = `${rname(v.room)}에 사람이 생김 → 도크 복귀`;
-        if (this.ready("vacuum")) this.command("vacuum", "RETURN_TO_DOCK", {}, "청소 중단, 도크로", ag.clean.rec, "clean");
+        if (this.canInterrupt("vacuum", "RETURN_TO_DOCK")) this.command("vacuum", "RETURN_TO_DOCK", {}, "청소 중단, 도크로", ag.clean.rec, "clean");
       } else if (v.status === "DOCKED") {
         if (!dirty.length) ag.clean.rec = "청소할 만큼 더러운 방 없음 → 대기";
         else if (!target) ag.clean.rec = `${dirty.map((r) => r.name).join(", ")} 더러움, 하지만 사람이 있거나 모름 → 보류`;
@@ -195,8 +233,8 @@ window.EY = window.EY || {};
         if (!this.asked.has(key)) {
           this.asked.add(key);
           lightRec.push(`${label(p.identity)} 휴식 ${p.activity.rest_episode}회차 시작 → 잘 건지 물어보기`);
-          this.speak(room, `${label(p.identity)}님, 주무실 거면 '네'라고 말씀해 주세요`, true,
-            `${label(p.identity)} ${p.posture.state}·RESTING, 휴식 ${p.activity.rest_episode}회차 (신원 ${p.identity_source})`, { room, person: p.person_id });
+          const why = `${label(p.identity)} ${p.posture.state}·RESTING, 휴식 ${p.activity.rest_episode}회차 (신원 ${p.identity_source})`;
+          this.later(this.delays.question, () => this.speak(room, this.say.question(label(p.identity)), true, why, { room, person: p.person_id }));
         } else lightRec.push(`휴식 ${p.activity.rest_episode}회차는 이미 물어봄 → 대답대로 유지`);
       });
       ag.light = { sit: lightSit.join(" / "), rec: lightRec.join(" / ") };
@@ -223,8 +261,10 @@ window.EY = window.EY || {};
         this.log(rname(room), "그대로 둠", `${heard} = 부정`, null, "light");
       } else if (YES.test(t)) {
         const why = `${heard} = 긍정 → 잘 준비`;
-        if (this.ready("curtain_room1")) this.command("curtain_room1", "CLOSE", {}, "닫기", why, "light");
-        if (this.ready("light_room1")) this.command("light_room1", "TURN_OFF", {}, "끄기", why, "light");
+        this.later(this.delays.reply_to_action, () => {
+          if (this.ready("curtain_room1")) this.command("curtain_room1", "CLOSE", {}, "닫기", why, "light");
+          if (this.ready("light_room1")) this.command("light_room1", "TURN_OFF", {}, "끄기", why, "light");
+        });
       } else {
         this.log(rname(room), "그대로 둠", `${heard} = 긍정인지 부정인지 모름`, null, "light");
       }
@@ -239,8 +279,23 @@ window.EY = window.EY || {};
       const dev = `light_${room}`;
       if (!H.devices[dev]) { this.log(rname(room), "처리 못함", `"${m.text}" — 이 방엔 조명 기기가 없음`, null, "voice"); return; }
       if (/불.*켜/.test(t)) {
-        this.command(dev, "TURN_ON", {}, "켜기", `음성 명령 "${m.text}" (신뢰도 ${m.confidence})`, "voice");
-        this.speak(room, "네, 불을 켤게요", false, "음성 명령에 대한 확인 응답");
+        const why = `음성 명령 "${m.text}" (신뢰도 ${m.confidence})`;
+        const who = this.speakerIn(room);
+        const ack = this.say.ack(who);
+        const turnOn = () => {
+          this.command(dev, "TURN_ON", {}, "켜기", why, "voice");
+          if (this.opts.curtainWithLight && H.devices[`curtain_${room}`]) this.command(`curtain_${room}`, "OPEN", {}, "열기", why, "voice");
+        };
+        if (this.delays.voice_ack === undefined) {
+          turnOn();
+          this.speak(room, ack, false, "음성 명령에 대한 확인 응답");
+        } else {
+          // 확인 멘트를 먼저 다 말하고 켬 (실제 시연 영상의 순서)
+          this.later(this.delays.voice_ack, () => {
+            this.speak(room, ack, false, "음성 명령에 대한 확인 응답");
+            this.later(EY.speakSeconds(ack) + (this.delays.ack_to_action || 0), turnOn);
+          });
+        }
       } else if (/불.*꺼/.test(t)) {
         this.command(dev, "TURN_OFF", {}, "끄기", `음성 명령 "${m.text}"`, "voice");
       } else this.log(rname(room), "처리 못함", `"${m.text}" — 아는 명령이 아님`, null, "voice");

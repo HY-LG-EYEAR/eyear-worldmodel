@@ -222,13 +222,6 @@ window.EY = window.EY || {};
           if (!known) r.candidates = this.candidatesFor(room, now);
           this.people.set(pid, r);
           ch.push(chg("PERSON_ENTERED", { room_id: room, person_id: pid }));
-          // 같은 track이 익명이다가 신원이 붙은 경우: 익명 기록 정리
-          this.people.forEach((x) => {
-            if (x !== r && x.person_id.startsWith("anon_") && x.track && x.track.session_id === sid(s) && x.track.track_id === p.track_id) {
-              this.people.delete(x.person_id);
-              ch.push(chg("PERSON_REMOVED", { room_id: x.room_id, person_id: x.person_id, after: `신원 확인 → ${pid}` }));
-            }
-          });
         } else {
           if (r.room_id !== room) {
             if (r.presence === "SEEN" || r.presence === "HELD") ch.push(chg("PERSON_LEFT", { room_id: r.room_id, person_id: pid }));
@@ -265,6 +258,16 @@ window.EY = window.EY || {};
           _transitAt: null, _lastKnownAt: null,
         });
         if (known) r.candidates = [];
+        // 같은 track이 익명이다가 신원이 붙은 경우: 익명 기록 정리
+        // (새 사람이든, 다른 방에서 이동 중·위치 모름이던 사람이 여기서 다시 확인된 경우든)
+        if (known) {
+          this.people.forEach((x) => {
+            if (x !== r && x.person_id.startsWith("anon_") && x.track && x.track.session_id === sid(s) && x.track.track_id === p.track_id) {
+              this.people.delete(x.person_id);
+              ch.push(chg("PERSON_REMOVED", { room_id: x.room_id, person_id: x.person_id, after: `신원 확인 → ${pid}` }));
+            }
+          });
+        }
       });
 
       // 안 보이는 사람

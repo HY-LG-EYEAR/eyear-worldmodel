@@ -1,0 +1,61 @@
+/* 발표용 영상 동기 페이지. demo3d.css(3D 위 글자·말풍선·범례 모양) 위에 화면 배치만 바꿈.
+   3D 시뮬레이터가 화면 전체, 실제 Node 영상은 오른쪽 위 말풍선(꼬리가 영상을 찍은 Node를 가리킴) */
+:root { --bubble: #e8edf6; }
+
+/* 3D: 화면 전체 */
+#simPane { position: fixed; inset: 0; background: var(--bg); }
+#simPane #scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+#simPane #overlay { position: absolute; inset: 0; }
+.simTag { position: absolute; left: 24px; top: 20px; z-index: 2; font-size: 16px; color: #e2e8f0; pointer-events: none; }
+.simTag b { color: var(--wm); font-size: 20px; letter-spacing: .02em; }
+.simTag span { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
+.simSide { position: absolute; right: 20px; bottom: 26px; z-index: 2; width: 230px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.simSide .legend { font-size: 12px; padding: 8px 10px; }
+.people .dot.id-MEMBER_A { background: var(--a); }
+.people .dot.id-MEMBER_B { background: var(--b); }
+
+/* 영상 말풍선 */
+#vidBubble { position: fixed; z-index: 4; right: 2.2vw; top: 3.5vh; width: 50vw; cursor: pointer; }
+#vidBubble .vframe { position: relative; aspect-ratio: 1920 / 954; padding: 7px; border-radius: 18px; background: var(--bubble);
+  box-shadow: 0 22px 60px rgba(0,0,0,.55); }
+#vid { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; border-radius: 12px; }
+#vidBubble .vtag { position: absolute; left: 20px; top: 18px; z-index: 2; display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 10px;
+  border-radius: 999px; background: rgba(8, 12, 24, .8); border: 1px solid rgba(255,255,255,.15); font-size: 15px; color: #e2e8f0; backdrop-filter: blur(6px); }
+.vtag i { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .25); }
+.vtag b { color: #fff; }
+.vtag span { color: var(--muted); font-size: 12.5px; margin-left: 2px; }
+.vmissing { display: none; position: absolute; inset: 7px; border-radius: 12px; background: #000; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center; color: var(--muted); font-size: 15px; line-height: 1.7; padding: 20px; }
+.vmissing code { color: #fcd34d; }
+body.novideo .vmissing { display: flex; }
+body.novideo #vid { visibility: hidden; }
+
+/* 말풍선 꼬리: 영상 틀과 같은 색으로 Node까지 */
+#tail { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: visible; }
+#tailPoly { fill: var(--bubble); filter: drop-shadow(0 8px 18px rgba(0,0,0,.45)); }
+#tailDot { fill: var(--bubble); stroke: #ef4444; stroke-width: 3; }
+
+/* 발표자용 신호: 장면 번호 + 진행 막대 */
+.cue2 { position: fixed; z-index: 5; left: 24px; bottom: 22px; font-size: 13px; color: var(--muted); padding: 5px 12px; border-radius: 999px;
+  background: rgba(10, 14, 26, .7); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.cue2 b { color: #93c5fd; margin-left: 8px; }
+.cue2.held b { animation: nudge 1.4s ease-in-out infinite; }
+.progress2 { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: 6px; background: rgba(255,255,255,.08); cursor: pointer; }
+.progress2 .bar { height: 100%; background: linear-gradient(90deg, #60a5fa, #a78bfa); }
+.progress2 .tk { position: absolute; top: -4px; width: 2px; height: 10px; background: rgba(255,255,255,.3); }
+.progress2 .tk.done { background: #c4b5fd; }
+
+/* 3D 위 방 이름: 이름만 (재실·밝기 글자는 숨김 — 바닥 파란빛·어두움으로 보임). 옆 공간 이름(화1·부엌 등)도 숨김 */
+.rlabel { background: rgba(10, 14, 26, .78); padding: 3px 10px 4px; border-radius: 8px; border: 1px solid var(--line); text-shadow: none; }
+.rlabel b { font-size: 15px; }
+.rlabel span, .olabel { display: none !important; }
+
+/* 초점 밖(옆 방들)을 어둡게 덮는 막 */
+#focusMask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: blur(10px); }
+#focusMask path { fill: rgba(5, 8, 18, .72); fill-rule: evenodd; }
+
+/* 가전 말풍선 이유 줄: 줄바꿈 그대로 (에어컨: 사람마다 한 줄) */
+.bubble3 .bwhy { white-space: pre-line; font-size: 13px; line-height: 1.45; }
+
+/* H: 화면 정리 */
+body.clean .simSide, body.clean .dtag, body.clean .olabel, body.clean .cue2 { display: none !important; }

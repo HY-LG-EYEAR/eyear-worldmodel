@@ -22,6 +22,13 @@ window.EY = window.EY || {};
     if (pidOrIdentity.startsWith("anon_")) return "?" + pidOrIdentity.split("_t").pop();
     return pidOrIdentity;
   };
+  // 이름 뒤 조사: 받침 있으면 "효창이", 없으면 "B가" (영문 L·M·N·R은 읽을 때 받침이 있음)
+  const batchim = (name) => {
+    const ch = String(name).slice(-1), c = ch.charCodeAt(0);
+    if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 !== 0;
+    return /[LMNRlmnr0136780]/.test(ch);
+  };
+  W.iga = (name) => `${name}${batchim(name) ? "이" : "가"}`;
   W.room = (id) => (H.rooms[id] ? H.rooms[id].name : id || "");
   W.dev = (id) => (H.devices[id] ? H.devices[id].name : id || "");
 
@@ -48,11 +55,15 @@ window.EY = window.EY || {};
   W.change = (c) => {
     const who = W.who(c.person_id), room = W.room(c.room_id), dev = W.dev(c.device_id);
     switch (c.type) {
-      case "PERSON_ENTERED": return `${who}가 ${room}에 들어옴`;
-      case "PERSON_LEFT": return `${who}가 ${room}에서 나감`;
-      case "PERSON_REMOVED": return `${who} 기록 삭제 (${c.after || ""})`;
+      case "PERSON_ENTERED": return `${W.iga(who)} ${room}에 들어옴`;
+      case "PERSON_LEFT": return `${W.iga(who)} ${room}에서 나감`;
+      case "PERSON_REMOVED": return `${who} 기록 삭제 (${(c.after || "").replace(/MEMBER_\w+/g, W.who)})`;
       case "PRESENCE_CHANGED": return `${who}: ${W.PRES[c.after] || c.after}`;
-      case "IDENTITY_CHANGED": return `${who} 신원 근거 ${c.before} → ${c.after}`;
+      case "IDENTITY_CHANGED": {
+        // before/after = "MEMBER_A FACE" → 근거만 사람 말로 ("얼굴 → 추적 유지")
+        const src = (v) => { const [id, s] = String(v || "").split(" "); return (id !== c.person_id && id !== "UNKNOWN" ? W.who(id) + " " : "") + (W.IDSRC[s] || s || "?"); };
+        return `${who} 신원 근거 ${src(c.before)} → ${src(c.after)}`;
+      }
       case "POSTURE_CHANGED": return `${who} ${W.POSTURE[c.after] || c.after}`;
       case "ACTIVITY_CHANGED": return `${who} ${c.after.startsWith("RESTING") ? "휴식 시작" + (c.after.match(/\((.*)\)/) ? " (" + c.after.match(/\((.*)\)/)[1] + ")" : "") : W.ACT[c.after] || c.after}`;
       case "OCCUPANCY_CHANGED": return `${room} ${W.OCC[c.after] || c.after}`;

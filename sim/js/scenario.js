@@ -192,8 +192,9 @@ window.EY = window.EY || {};
       if (!n || !n.online || !cmd.expect_reply) return;
       const pr = EY.REPLY_PRESETS[this.reply] || EY.REPLY_PRESETS.none;
       const listen = Math.min(cmd.listen_seconds || 5, 10);
-      // 대답 있음: 다 읽고 1.5초 뒤 / 작게 말함: 마감 후 0.7초 / 무응답: 마감 때
-      const delay = EY.speakSeconds(cmd.text) + (pr.text === null ? listen : pr.late ? listen + 0.7 : 1.5);
+      // 대답 있음: 다 읽고 1.5초 뒤(시나리오 timing.reply_gap으로 바꿀 수 있음) / 작게 말함: 마감 후 0.7초 / 무응답: 마감 때
+      const gap = this.sc.timing && this.sc.timing.reply_gap !== undefined ? this.sc.timing.reply_gap : 1.5;
+      const delay = EY.speakSeconds(cmd.text) + (pr.text === null ? listen : pr.late ? listen + 0.7 : gap);
       this.clock.after(delay, () => {
         if (!n.online) return;
         const has = pr.text !== null;
