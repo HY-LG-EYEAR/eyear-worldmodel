@@ -1,4 +1,5 @@
 __pycache__/
 *.pyc
 .venv/
-sim/media/
+sim/media/*
+!sim/media/present.mp4
