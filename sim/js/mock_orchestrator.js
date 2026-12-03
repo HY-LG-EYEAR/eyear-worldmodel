@@ -1,4 +1,4 @@
-// ⚠ 임시 중앙 판단 (정빈님 Orchestrator 자리를 채우는 가짜). 규칙 몇 줄로 시나리오만 돌아가게 함.
+// ⚠ 임시 중앙 판단 (eyear-orchestrator 자리를 채우는 가짜). 규칙 몇 줄로 시나리오만 돌아가게 함.
 // 실제 구현이 생기면 이 파일을 빼고, 같은 토픽(snapshot 받기 → device command·speak 보내기)으로 붙이면 됨.
 // 입력: eyear/v0/world/snapshot (WorldSnapshot 0.1), eyear/v0/world/device_result, eyear/v0/{room}/voice/reply|command
 // 출력: eyear/v0/device/{id}/command (action은 명세서 7.1절), eyear/v0/{room}/speak, eyear/v0/orchestrator/trace (화면용)

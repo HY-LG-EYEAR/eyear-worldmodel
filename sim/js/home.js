@@ -1,7 +1,7 @@
 // 집 정의: 방·가구 영역·Node 좌표계·가전 위치·이동 경로.
 // 단위는 미터. 좌표는 두 가지:
 //   - 그림 좌표(내부용): 평면도 왼쪽 위가 (0,0), y는 아래로. SVG는 1m = 100칸.
-//   - 집 좌표(스냅샷에 나가는 값): 평면도 왼쪽 아래가 (0,0), y는 위로. home = (x, 14.05 - y)   (명세서 3절, 반석님과 11-12 합의)
+//   - 집 좌표(스냅샷에 나가는 값): 평면도 왼쪽 아래가 (0,0), y는 위로. home = (x, 14.05 - y)   (Node와 11-12 합의)
 //   - 방 좌표(Node가 보내는 값): 그 방 왼쪽 아래 모서리가 원점, x는 동쪽, y는 북쪽.
 // 나중에 config/home.yaml로 옮길 내용.
 window.EY = window.EY || {};
@@ -51,7 +51,7 @@ EY.HOME = {
     { id: "sofa", room: "living", rect: [0.08, 8.35, 1.13, 12.65] },
   ],
 
-  // actions는 명세서 7.1절 (정빈님과 합의 전 제안)
+  // 브라우저 시뮬레이터용 action 이름
   devices: {
     vacuum: { type: "ROBOT_VACUUM", name: "로봇청소기", room: null, dock: [6.42, 3.84], actions: ["CLEAN_ROOM", "RETURN_TO_DOCK", "PAUSE"] },
     washer: { type: "WASHER", name: "세탁기", room: "laundry", at: [11.2, 0.7], actions: ["START", "PAUSE", "SET_MODE"] },
@@ -61,7 +61,7 @@ EY.HOME = {
     curtain_room1: { type: "CURTAIN", name: "방1 커튼", room: "room1", at: [13.0, 2.3], actions: ["OPEN", "CLOSE"] },
   },
 
-  // 가족 선호 (나중에 예원님 앱에서 받음)
+  // 가족 선호 (실제 시스템에서는 앱 설정)
   preferences: {
     MEMBER_A: { label: "A", target_temp_c: 24 },
     MEMBER_B: { label: "B", target_temp_c: 26 },

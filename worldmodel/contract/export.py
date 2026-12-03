@@ -1,6 +1,6 @@
 """WorldSnapshot 2.0 JSON Schema 내보내기.
 
-    py -m worldmodel.contract.export            → worldmodel/contract/json/WorldSnapshot_2_0.schema.json
+    python -m worldmodel.contract.export            → worldmodel/contract/json/WorldSnapshot_2_0.schema.json
 
 Device.state는 kind에 따라 모양이 다르다. Pydantic 모델에선 kind를 보고 검증하지만 JSON Schema에서는
 6가지 state 중 하나(oneOf)로 적고, kind와의 짝은 if/then으로 묶는다.

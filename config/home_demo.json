@@ -1,5 +1,5 @@
 {
-  "_comment": "시연용 집 설정. 방 ID·Node ID는 eyear-node와 같음. room_influence 수치와 TTL은 합의 전 제안값.",
+  "_comment": "시연용 집 설정. 방 ID·Node ID는 eyear-node와 같음. room_influence 수치와 TTL은 시연 기준 값.",
   "home_id": "home_demo_01",
   "rooms": [
     {"room_id": "room1", "room_type": "bedroom"},

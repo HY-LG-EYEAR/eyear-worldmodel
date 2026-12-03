@@ -1,7 +1,7 @@
 [project]
 name = "eyear-worldmodel"
 version = "2.0.0.dev0"
-description = "EYEAR World Model — Node 관측을 모아 WorldSnapshot 2.0을 만든다"
+description = "EYEAR World Model: combines room Node observations into WorldSnapshot 2.0"
 requires-python = ">=3.11"
 dependencies = ["pydantic>=2.6", "paho-mqtt>=2.0"]
 

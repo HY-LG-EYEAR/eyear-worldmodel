@@ -1,6 +1,8 @@
-# EYEAR 집 시뮬레이터 (v0.1)
+# EYEAR 집 시뮬레이터 (브라우저)
 
 `index.html`을 더블클릭하면 브라우저에서 바로 열립니다. 서버나 설치는 필요 없습니다.
+
+시연·설명용으로 브라우저 안에서 전체 흐름을 흉내 내는 페이지입니다. 실제 시스템은 Python으로 구현되어 있습니다: World Model `worldmodel/live.py`(MQTT → WorldSnapshot 2.0 → 중앙 HTTP), 가전 시뮬레이터 `worldmodel/device_sim.py`, 중앙 판단 [eyear-orchestrator](https://github.com/HY-LG-EYEAR/eyear-orchestrator). 이 페이지의 스냅샷은 초기 0.1 형식이고, 중앙 판단은 `mock_orchestrator.js`가 흉내 냅니다.
 
 - `index.html?t=64` : 64초 지점에서 시작합니다.
 - `index.html?play` : 열자마자 재생합니다.
@@ -25,10 +27,10 @@
 | `js/home.js` | 방·가구·가전 위치, 방 좌표 → 집 좌표 변환, 이동 경로 | 좌표계는 명세서 합의안 (집: 왼쪽 아래 원점·y 북쪽, 방: 방의 왼쪽 아래 모서리) |
 | `js/core.js` | 시나리오 시계(0.1초 단위), 메시지 버스, 토픽 이름 | |
 | `js/words.js` | 화면용 한국어 문구 (재실·자세·활동·presence·변화 종류를 사람이 읽는 말로) | 화면 전용 |
-| `js/scenario.js` | 반석님 `summer_evening.yaml`을 옮긴 가짜 Node. heartbeat·seq·changes 규칙은 `fusion/events.py`와 같음 | Node 쪽 사본 |
+| `js/scenario.js` | eyear-node `publisher/scenarios/summer_evening.yaml`을 옮긴 가짜 Node. heartbeat·seq·changes 규칙은 `fusion/events.py`와 같음 | Node 쪽 사본 |
 | `js/devices.js` | 가상 가전 6개 + 방 온도·오염도 | 시뮬레이터 전용 |
-| `js/worldmodel.js` | **World Model 1차 구현** — WorldSnapshot 0.1 생성 (seq·세션·STALE, 사람 합치기·presence, rest_episode, changes·revision, 명령 결과) | **효창 담당 — 실제 코드의 설계 초안** |
-| `js/mock_orchestrator.js` | 서브에이전트 4개 + 중앙 판단 흉내 | **가짜** (정빈님 자리) |
+| `js/worldmodel.js` | **World Model 1차 구현** — WorldSnapshot 0.1 생성 (seq·세션·STALE, 사람 합치기·presence, rest_episode, changes·revision, 명령 결과) | Python 엔진의 설계 초안 |
+| `js/mock_orchestrator.js` | 서브에이전트 4개 + 중앙 판단 흉내 | **가짜** (Orchestrator 자리) |
 | `js/view.js`, `js/app.js` | 평면도·패널·조작 | |
 
 ## 화면 읽는 법
@@ -43,7 +45,7 @@
 
 - **t0~t7-2 시나리오**: 질문("A님, 주무실 거면 '네'라고 말씀해 주세요") → "응." → 커튼·조명, "불 켜줘" → 조명, 방1이 비면 청소, 거실 25°C·바람 A 쪽.
 - **장애 넣기**: Node 끄기를 누르면 3초 뒤 그 방은 STALE이 되고, 재실은 `UNKNOWN`으로 바뀝니다("비어 있음"이 아니라 "모름"). 이때 청소기는 들어가지 않고, 에어컨은 설정을 유지합니다. 다시 켜거나 재시작하면 seq 0이 오고, World Model이 새 세션으로 처리합니다.
-- **대답 바꾸기**: 반석님 실측(Whisper)처럼 문장부호와 낮은 신뢰도가 붙은 대답을 고를 수 있습니다.
+- **대답 바꾸기**: Node 실측(Whisper)처럼 문장부호와 낮은 신뢰도가 붙은 대답을 고를 수 있습니다.
   - `"응."` 0.55, `"네."` 0.55, `"응?"` 0.48 → 문장부호를 빼고 긍정으로 해석 (신뢰도 기준 0.2)
   - 작게 `"응."` 0.31 → 마감 0.7초 뒤에 와도 긍정으로 처리
   - `"아니."` 0.79, 무응답 → 아무것도 하지 않음
@@ -61,25 +63,6 @@
 
 `activity.rest_episode`는 Node가 RESTING이 아니다가 RESTING으로 바뀐 것을 볼 때만 1 오릅니다. 중앙은 (person_id, rest_episode)마다 한 번만 "주무실 건가요?"를 묻습니다.
 
-## 실제 시스템으로 바꿀 때
-
-1. **MQTT 연결**: `EY.Bus`를 mqtt.js(WebSocket) 클라이언트로 바꿉니다. `subscribe`·`publish` 모양은 같습니다. Mosquitto에서 WebSocket 리스너를 켜야 합니다.
-2. **실물 Node**: 가짜 Node(`FakeNodes`)를 끄고, 반석님 Node가 같은 토픽으로 보내게 합니다.
-3. **정빈님 Orchestrator**: `mock_orchestrator.js`를 빼고, `eyear/v0/world/snapshot`을 구독하게 합니다.
-4. **World Model**: `worldmodel.js`의 규칙을 Python 서비스로 옮깁니다.
-
-## 아직 합의 안 된 것
-
-- 토픽: `eyear/v0/world/snapshot`, `eyear/v0/device/{id}/command|result|state`, `eyear/v0/orchestrator/trace` (제안)
-- 스냅샷 형식: WorldSnapshot `0.1` (`worldmodel/schema`) — 정빈님 확인 필요
-- `eyear/v0/world/device_result` 토픽 (명령 결과 + 반영된 revision)
-- 청소기 위치를 `state.x_m`, `state.y_m`(집 좌표)로 보내는 것 (가전 state 값은 스칼라만)
-- 가전 action 이름 (`TURN_ON`, `TURN_OFF`, `SET_TARGET`, `SET_WIND`, `SET_MODE`, `CLEAN_ROOM`, `RETURN_TO_DOCK`, `OPEN`, `CLOSE`). 스피커 말하기는 가전이 아니라 `eyear/v0/{room}/speak`
-- 방별 좌표 원점: 방의 왼쪽 아래 모서리·y 북쪽 (반석님 확인 필요)
-- STALE 기준 3초
-- `presence: HELD` 규칙: Node가 이어받을지(`TRACK_CARRIED`처럼), World Model이 이어받을지
-- 질문 문장 형식과 대답 해석 기준(문장부호 무시, 신뢰도 0.2): 정빈님 쪽 결정
-
 ## 발표용 3D 데모 (`demo3d.html`)
 같은 시나리오·같은 World Model을 3D로 보여주는 발표용 페이지. `index.html`은 그대로 둠.
 - 여는 법: `demo3d.html` 더블클릭 (인터넷 없이 됨. three.js는 `vendor/`에 들어 있음)
@@ -92,7 +75,7 @@
 
 ## 발표용 영상 동기 페이지 (`present.html`)
 3D World Model을 화면 전체에 틀고, 실제 Node 화면 녹화(카메라 | 레이더)를 **같은 시각으로** 말풍선에 띄우는 발표용 페이지. 말풍선 꼬리는 그 영상을 찍은 Node(방1 → 거실)를 가리킴. 방1·세탁실·거실만 남김 (방2는 배경). 설명 글은 화면에 없고, 발표자용 장면 번호·진행 막대만 있음.
-- 영상 만들기 (한 번만): `media/`에 `room_1.mov`, `livingroom.mov`를 두고 `sh make_present.sh` → `media/present.mp4` (ffmpeg 필요, `media/`는 git에 안 올라감)
+- 영상 만들기 (한 번만): `media/`에 `room_1.mov`, `livingroom.mov`를 두고 `sh make_present.sh` → `media/present.mp4` (ffmpeg 필요). 원본 `.mov`는 올리지 않고, 만들어 둔 `media/present.mp4`만 레포에 들어 있음
 - 여는 법: `present.html` 더블클릭
 - 동기화: 영상이 기준 시계. 3D는 매 프레임 영상 시각을 따라가고, 뒤로 가면 처음부터 다시 돌려 같은 상태를 만듦
 - 진행: 장면(11개)마다 영상과 3D가 같이 멈춤. Space·PageDown·클릭 = 다음 장면 재생 / 재생 중이면 일시정지 · → 다음 장면 · ← 장면 처음으로 · 진행 막대 클릭 = 그 시점으로

@@ -1,5 +1,5 @@
-// World Model (효창 담당) — 시뮬레이터 안에서 돌아가는 1차 구현. 출력은 WorldSnapshot 0.1
-// (worldmodel/schema/models.py, EYEAR_월드모델_데이터_명세서.md 5·6절과 같은 규칙).
+// World Model — 시뮬레이터 안에서 돌아가는 브라우저 구현 (Python 엔진 worldmodel/engine.py의 설계 초안).
+// 출력은 초기 WorldSnapshot 0.1 형식. 실제 서비스는 WorldSnapshot 2.0 (worldmodel/contract/).
 //
 //   ① 출처   Node 메시지 검증, 세션(seq가 줄었는데 시각은 최신 → 재시작), 순서, STALE(3초)
 //   ② 방     FRESH면 Node 값 그대로. STALE·NO_DATA면 UNKNOWN. 값이 바뀐 시각을 since로

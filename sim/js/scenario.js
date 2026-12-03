@@ -1,4 +1,4 @@
-// 가짜 Node: 반석님 eyear-node/publisher/scenarios/summer_evening.yaml (faf518d, 2026-11-12 좌표 합의 반영)을 옮긴 것.
+// 가짜 Node: eyear-node/publisher/scenarios/summer_evening.yaml (faf518d, 2026-11-12 좌표 합의 반영)을 옮긴 것.
 // 메시지 형식·changes 규칙·heartbeat 규칙은 eyear-node fusion/events.py와 같게 맞춤.
 // 다른 점 (시뮬레이터용으로 추가):
 //   1) 단계 사이 간격은 sim 초 (at)
@@ -145,7 +145,7 @@ window.EY = window.EY || {};
     applyStep(i) {
       const s = this.sc.steps[i];
       this.stepIndex = i;
-      // 반석님 송신기처럼 음성 명령을 먼저 보내고 방 상태를 보냄
+      // eyear-node 가짜 송신기처럼 음성 명령을 먼저 보내고 방 상태를 보냄
       (s.voice_commands || []).forEach((vc) => {
         const n = this.nodes[vc.room];
         if (!n.online) return;

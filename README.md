@@ -4,9 +4,11 @@ Home-wide state and simulation for [EYEAR](https://github.com/HY-LG-EYEAR).
 
 **Maintainer:** Hyochang Lee
 
-This module combines observations from room Nodes into a shared home state, including occupancy, residents, activities, and appliance states. It supplies WorldSnapshot data to the Orchestrator and maintains the home simulation and virtual appliances.
+The World Model combines what each room's Node reports, the state of every appliance, and the family settings into one versioned home state, **WorldSnapshot 2.0**, and sends it to the Orchestrator. It only describes the home; it never decides what an appliance should do. When something is not known, it says so (`UNKNOWN`, `null`, stale evidence) instead of filling in a value.
 
-Python 3.11.
+The repository also contains the appliance simulator used in place of real appliances, and a browser-based 3D home simulator used for the presentation.
+
+**Status:** runs on AWS EC2 as two systemd services (`worldmodel.live` and `worldmodel.device_sim`) in the end-to-end demo with the physical Node and the Orchestrator.
 
 ## Example
 
@@ -16,55 +18,61 @@ Home simulator view (`sim/`): each room's occupancy and light, resident identity
 |---|---|
 | ![Whole home: B sitting in the living room, vacuum moving to room 1, washer in normal mode](docs/images/sim_overview.png) | ![Room 1: A standing, AC at 24°C with airflow toward A, washer in quiet mode](docs/images/sim_room1_ac.png) |
 
+## How it works
+
+```
+Node ──MQTT──▶ World Model (worldmodel.live) ──HTTP──▶ Orchestrator :8765 ──MQTT command──▶ appliance simulator (worldmodel.device_sim)
+                    ▲                                                                              │
+                    └──────────────────── eyear/v0/device/{id}/state · result ◀───────────────────┘
+```
+
+- **In:** Node room state `eyear/v0/{room_id}/state` (schema 0.1 and 0.2) and Node online/offline `eyear/v0/{room_id}/status`; appliance state and command results `eyear/v0/device/{device_id}/state`, `.../result`; family profiles and routines from `config/app_demo.json`.
+- **Out:** `POST /v2/world/sessions`, `POST /v2/world/snapshots`, `POST /v2/world/device-results` to the Orchestrator.
+- **Engine rules** (`worldmodel/engine.py`): an empty person list does not mean an empty room; a person whose track is lost while the room stays occupied is kept there as `HELD`; a room with no Node message for 3 s becomes `UNKNOWN`; duplicate or out-of-order messages are dropped and `boot_id` detects Node restarts; an activity held for 3 s is `confirmed`. Snapshots are sent at once on a meaningful change, at most once per second for value changes, and every 30 s otherwise. Full list (Korean): [docs/2_worldmodel](docs/2_worldmodel/README.md).
+
 ## Interface
 
-[Radar data specification](EYEAR_레이더_데이터_명세서.md)
+| Contract | Where |
+| --- | --- |
+| WorldSnapshot 2.0 (World Model → Orchestrator) | [`worldmodel/contract/`](worldmodel/contract/): Pydantic models, semantic checks, reference receiver, [JSON Schema](worldmodel/contract/json/WorldSnapshot_2_0.schema.json), [example](worldmodel/contract/examples/world_snapshot_2_0_example.json) |
+| Node messages (Node → World Model) | [eyear-node message specification](https://github.com/HY-LG-EYEAR/eyear-node/blob/main/docs/schema_v0.md), parsed by [`worldmodel/node_input.py`](worldmodel/node_input.py) |
 
-## 실행 (실제 연동)
+The Orchestrator keeps its own copy of the 2.0 contract (`orchestrator/contract.py`). This repository's JSON Schema is regenerated with `python -m worldmodel.contract.export`, and `tests/test_contract.py` fails if the committed schema is out of date.
 
-```
-Node ──MQTT──▶ World Model (worldmodel.live) ──HTTP──▶ 중앙 :8765 ──MQTT 명령──▶ 가전 시뮬레이터 (worldmodel.device_sim)
-                    ▲                                                                   │
-                    └──────────────── eyear/v0/device/{id}/state·result ◀───────────────┘
-```
+## Run
+
+Python 3.11+.
 
 ```bash
-pip install -e .                       # pydantic, paho-mqtt
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
 
-# 1) World Model: Node·가전 상태를 받아 중앙에 스냅샷을 보낸다
-python -m worldmodel.live --mqtt <브로커> --orchestrator http://<중앙 주소>:8765
-
-# 2) 가전 시뮬레이터: 실제 가전 대신 상태를 보내고 중앙의 명령을 받는다 (중앙은 DEVICE_TRANSPORT=mqtt)
-python -m worldmodel.device_sim --mqtt <브로커>
+export EYEAR_MQTT_USER=...  EYEAR_MQTT_PASSWORD=...          # broker credentials (anonymous if unset)
+python -m worldmodel.live --mqtt <broker> --orchestrator http://<orchestrator>:8765   # or set EYEAR_ORCHESTRATOR
+python -m worldmodel.live --mqtt <broker> --no-http          # receive and print only
+python -m worldmodel.device_sim --mqtt <broker>              # appliance simulator (run the Orchestrator with DEVICE_TRANSPORT=mqtt)
+pytest                                                       # 128 tests
 ```
 
-- `live`는 프로필·루틴을 `config/app_demo.json`에서 읽는다 (`--app-data`). 청소 루틴은 청소기가 상태를 보고한 뒤에만 스냅샷에 들어간다.
-- 가전 시뮬레이터가 없으면 스냅샷에 기기가 없어서, 중앙은 조명 끄기·청소 같은 명령을 내지 않는다.
-- 기기 목록은 중앙 fixtures와 같다: `vacuum_01`(kitchen), `washer_01`(laundry), `ac_room1`, `ac_living`, `light_room1`, `curtain_room1`.
-  청소기는 방마다 `--room-s`초(기본 20) 청소한 뒤 도크로 돌아와 `completed`를 보낸다.
-- 방을 옮긴 사람 이어 붙이기는 기본으로 꺼져 있다. `config/home_demo.json`에 `"handoff_s": 10`을 넣으면 켜진다 (규칙은 `docs/고민_목록.md` B1).
-- 장치 없이 시험: eyear-node의 `python -m recorder.replay recorder/samples/2026-11-19_room1_rest_passerby.jsonl --mqtt <브로커>`
+- Without a physical Node, replay a recording from eyear-node: `python -m recorder.replay recorder/samples/2026-11-19_room1_rest_passerby.jsonl --mqtt <broker>`.
+- Simulated appliances match the Orchestrator's fixtures: `vacuum_01` (kitchen dock), `washer_01` (laundry), `ac_room1`, `ac_living`, `light_room1`, `curtain_room1`. The vacuum cleans each room for `--room-s` seconds (default 20), then returns to the dock and reports `completed`.
+- Rooms, Node IDs, person ID mapping, room influence, and TTLs are in `config/home_demo.json`. Linking a person who moves between rooms is off by default; set `"handoff_s": 10` to turn it on.
 
-## WorldSnapshot 2.0 (World Model → Orchestrator, 2026-11-13 협의안)
+### Browser simulator (`sim/`)
 
-| 경로 | 내용 |
-|---|---|
-| `worldmodel/contract/models.py` | 2.0 Pydantic 모델 (모든 키 필수, extra 금지) |
-| `worldmodel/contract/semantic.py` | `check(snapshot)` — ID 참조·중복·온도 간격 등 의미 검증 |
-| `worldmodel/contract/receiver.py` | 수신측 참조 구현 — 202/409/422, 세션 등록, `can_issue()` |
-| `worldmodel/contract/json/WorldSnapshot_2_0.schema.json` | `py -m worldmodel.contract.export`로 생성 |
-| `worldmodel/contract/examples/` | 협의안 문서의 전체 JSON 예제 |
-| `worldmodel/engine.py` | Node 0.1·0.2 메시지·기기·앱 설정 → 2.0 스냅샷 |
-| `worldmodel/hub.py` · `worldmodel/live.py` | 여러 방 동시 수신, MQTT 구독·중앙 HTTP 전송 |
-| `worldmodel/device_sim.py` | 가전 시뮬레이터 (MQTT) |
-| `config/home_demo.json` | 방·Node·person_id 매핑·영향도·TTL (합의 전 제안값) |
+Open `sim/index.html`, `sim/demo3d.html` (3D, step by step), or `sim/present.html` (3D synchronized with the recorded Node video) by double-clicking; no server or installation is needed. It runs the whole scenario inside the page with an earlier 0.1 snapshot format and a mock Orchestrator. Details (Korean): [sim/README.md](sim/README.md). Three.js r147 (MIT) is vendored in `sim/vendor/` so the pages work offline.
 
-```python
-eng = WorldEngine(load_config("config/home_demo.json"))
-eng.ingest_node(node_message_dict, received_at=now)   # MQTT eyear/v0/{room}/state
-snap = eng.poll(now)                                  # 보낼 때면 WorldSnapshot, 아니면 None
-```
+## Structure
 
-테스트: `pip install -e .[dev]` 후 `pytest` (Python 3.11+).
-
-v0.1 스키마(`worldmodel/schema/`)는 그대로 두었다.
+| Path | Purpose |
+| --- | --- |
+| `worldmodel/engine.py`, `config.py` | Engine: Node messages, devices, and app data → WorldSnapshot 2.0 |
+| `worldmodel/hub.py` | Receives several rooms concurrently, one queue per room |
+| `worldmodel/live.py` | MQTT subscription and HTTP delivery to the Orchestrator |
+| `worldmodel/device_sim.py` | Appliance simulator over MQTT |
+| `worldmodel/node_input.py` | Node message model (0.1 and 0.2) |
+| `worldmodel/contract/` | WorldSnapshot 2.0 contract |
+| `config/` | Home and app demo settings |
+| `sim/` | Browser 2D/3D home simulator and presentation page |
+| `docs/` | Design notes and radar data reference (Korean) |
+| `tests/` | Unit and contract tests |

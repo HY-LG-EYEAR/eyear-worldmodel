@@ -1,7 +1,7 @@
 // 가상 가전 + 시뮬레이션 환경(방 온도·오염도).
 // 명령 처리 규칙 (명세서 §Simulation: "명령을 표시만 하면 안 되고 실제로 실행해 결과를 돌려줘야 함")
 //   command → ACCEPTED | REJECTED (즉시)  → 시간이 지나 실제 상태가 바뀌면 COMPLETED | FAILED
-// 토픽: eyear/v0/device/{id}/command · /result · /state  (형식은 정빈님과 합의 전 제안, action 이름은 명세서 7.1절)
+// 토픽: eyear/v0/device/{id}/command · /result · /state  (브라우저 시뮬레이터용 형식)
 //   state  = { schema_version, device_id, type, room_id, timestamp, state: {...} }
 //   result = { schema_version, command_id, device_id, action, status, reason, timestamp, state: {...} }
 // World Model이 이 둘을 받아 스냅샷 devices[]와 eyear/v0/world/device_result(revision 붙임)로 다시 내보낸다.

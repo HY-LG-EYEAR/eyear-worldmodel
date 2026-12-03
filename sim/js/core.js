@@ -72,14 +72,14 @@ EY.Bus = class {
   }
 };
 
-// 토픽 이름 한곳에서 관리. eyear/v0/{room}/... 은 반석님 topics.py와 같음, 나머지는 효창 제안(합의 전)
+// 토픽 이름 한곳에서 관리. eyear/v0/{room}/... 은 eyear-node topics.py와 같음, 나머지는 브라우저 시뮬레이터용
 EY.T = {
   state: (room) => `eyear/v0/${room}/state`,
   speak: (room) => `eyear/v0/${room}/speak`,
   voiceReply: (room) => `eyear/v0/${room}/voice/reply`,
   voiceCommand: (room) => `eyear/v0/${room}/voice/command`,
   snapshot: "eyear/v0/world/snapshot",                    // 제안
-  devCommand: (id) => `eyear/v0/device/${id}/command`,    // 제안 (정빈님이 정할 부분)
+  devCommand: (id) => `eyear/v0/device/${id}/command`,    // 실제 시스템과 같은 토픽
   devResult: (id) => `eyear/v0/device/${id}/result`,      // 제안
   devState: (id) => `eyear/v0/device/${id}/state`,        // 제안
   simEnv: "eyear/v0/sim/env",                             // 시뮬레이터 전용 (방 온도·오염도)

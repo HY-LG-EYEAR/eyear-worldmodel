@@ -1,4 +1,4 @@
-# ② World Model (이효창) : 하는 일
+# ② World Model : 하는 일
 
 **방마다 따로 오는 Node 메시지 + 기기 상태 + 앱 설정 → 집 전체 상태 한 장(WorldSnapshot 2.0)**
 
@@ -19,10 +19,11 @@
 | [`worldmodel/engine.py`](../../worldmodel/engine.py) | 본체. `ingest_node()`로 받고 `poll()`로 내보냄 |
 | [`worldmodel/config.py`](../../worldmodel/config.py) + [`config/home_demo.json`](../../config/home_demo.json) | 방·Node·사람 ID 매핑·TTL |
 | [`worldmodel/hub.py`](../../worldmodel/hub.py) | 여러 방 Node 메시지를 방별 줄로 받아 엔진에 하나씩 → [설명](여러_방_동시_처리.md) |
-| [`sim/`](../../sim/) | 브라우저 집 시뮬레이터 (저녁 시나리오) |
-| [`worldmodel/schema/`](../../worldmodel/schema/) | v0.1 초안 (2.0으로 대체됨, 참고용) |
+| [`worldmodel/live.py`](../../worldmodel/live.py) | MQTT로 Node·가전 상태를 받아 중앙에 HTTP로 스냅샷 전송 |
+| [`worldmodel/device_sim.py`](../../worldmodel/device_sim.py) | 가전 시뮬레이터 (MQTT로 명령을 받고 상태·결과를 보냄) |
+| [`sim/`](../../sim/) | 브라우저 3D 집 시뮬레이터 (저녁 시나리오) |
 
-## 엔진 규칙 8가지
+## 엔진 규칙
 
 1. **모르면 null/UNKNOWN** — 0이나 다른 사람 ID로 채우지 않는다.
 2. **사람 목록이 비어도 빈방이 아니다** — 재실은 Node occupancy만 따른다.
@@ -32,11 +33,8 @@
 6. **중복(event_id)·역순(seq)** 메시지는 버린다. seq가 0이면 재시작 → track 연결 초기화.
 7. **같은 활동이 3초 이어지면** `confirmed=true`. `stable_for_s`는 세션에서 처음 본 때부터 잰 값.
 8. **보내는 주기**: 의미 변화는 즉시, 값만 변하면 최대 1초에 1번, 아무 변화 없어도 30초에 1번. 보낼 때마다 revision +1.
-
-## 관련 문서 (원래 위치 그대로)
-
-- [EYEAR_월드모델_데이터_명세서.md](../../EYEAR_월드모델_데이터_명세서.md) — v0.1 초안 (11/13)
+9. **방을 옮긴 사람 이어 붙이기 (기본 꺼짐)**: `config/home_demo.json`에 `"handoff_s": 10`을 넣으면 켜진다. 구성원의 추적이 끊기고 그 방이 EMPTY가 된 뒤 `handoff_s`초 안에, `room_links`로 붙어 있는 방에 얼굴 없는 새 track이 1명뿐이면 같은 person_id로 잇는다 (`TRACK_CARRIED`). 새 사람이나 나간 구성원이 2명 이상이면 잇지 않는다. 얼굴이 다른 구성원으로 나오면 되돌린다.
 
 ## 테스트
 
-`py -m pytest` — 95개. 계약 인수 테스트 항목 전부 포함.
+`python -m pytest` — 128개 (2026-12-03). 계약 인수 테스트 항목 전부 포함.

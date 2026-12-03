@@ -111,4 +111,4 @@ def test_schema_rejects_wrong_state_for_kind():
 
 def test_exported_schema_file_is_current():
     from worldmodel.contract.export import OUT
-    assert json.loads(OUT.read_text(encoding="utf-8")) == schema(), "py -m worldmodel.contract.export 다시 실행"
+    assert json.loads(OUT.read_text(encoding="utf-8")) == schema(), "python -m worldmodel.contract.export 다시 실행"
