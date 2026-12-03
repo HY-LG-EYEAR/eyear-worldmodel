@@ -1,4 +1,4 @@
-# EYEAR World Model
+# LG EYEAR World Model
 
 Home-wide state and simulation for [EYEAR](https://github.com/HY-LG-EYEAR).
 
